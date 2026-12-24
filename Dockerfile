@@ -28,8 +28,8 @@ RUN CGO_ENABLED=0 go build -ldflags "-s -w \
     -o /learn ./cmd/server
 
 ## Stage 3: Runtime
-FROM alpine:3.21
-RUN apk add --no-cache ca-certificates tzdata
+FROM alpine:3.25
+RUN apk --no-cache upgrade && apk add --no-cache ca-certificates tzdata
 COPY --from=backend /learn /usr/local/bin/learn
 COPY --from=frontend /app/frontend/dist/ /app/frontend/dist/
 VOLUME /data
