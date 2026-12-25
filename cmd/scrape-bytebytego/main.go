@@ -71,7 +71,7 @@ func main() {
 	if bbgCookie == "" {
 		data, err := os.ReadFile(envOr("BBG_COOKIE_FILE", os.Getenv("HOME")+"/.config/go-bytebytego/cookie.txt"))
 		if err != nil {
-			log.Fatal().Msg("BBG_COOKIE is required (or run: python3 get-bbg-cookie.py --write)")
+			log.Fatal().Msg("BBG_COOKIE is required (or run: go run ./cmd/chrome-cookie bytebytego.com)")
 		}
 		bbgCookie = strings.TrimSpace(string(data))
 	}
