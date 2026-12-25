@@ -8,6 +8,7 @@ import (
 	"crypto/cipher"
 	"crypto/pbkdf2"
 	"crypto/sha1"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -25,8 +26,8 @@ var sites = map[string][]string{
 	"bytebytego.com": nil,
 }
 
-// decrypt reads a "v10" value: AES-128-CBC, then 32 bytes that Chrome adds before the text.
-func decrypt(value, key []byte) (string, error) {
+// decrypt reads a "v10" value: AES-128-CBC. Chrome 130 and later add the SHA-256 of the host before the text.
+func decrypt(host string, value, key []byte) (string, error) {
 	data, ok := bytes.CutPrefix(value, []byte("v10"))
 	if !ok {
 		return string(value), nil
@@ -40,13 +41,12 @@ func decrypt(value, key []byte) (string, error) {
 	}
 	plain := make([]byte, len(data))
 	cipher.NewCBCDecrypter(block, bytes.Repeat([]byte(" "), aes.BlockSize)).CryptBlocks(plain, data)
-	if pad := int(plain[len(plain)-1]); pad >= 1 && pad <= aes.BlockSize {
-		plain = plain[:len(plain)-pad]
+	pad := int(plain[len(plain)-1])
+	if pad < 1 || pad > aes.BlockSize || !bytes.HasSuffix(plain, bytes.Repeat([]byte{byte(pad)}, pad)) {
+		return "", errors.New("cannot decrypt a cookie: the Chrome key is wrong or the value is damaged")
 	}
-	if len(plain) > 32 {
-		plain = plain[32:]
-	}
-	return string(plain), nil
+	sum := sha256.Sum256([]byte(host))
+	return string(bytes.TrimPrefix(plain[:len(plain)-pad], sum[:])), nil
 }
 
 // header returns "name=value" pairs, sorted by name, and the names.
@@ -56,7 +56,8 @@ func header(database, site string, key []byte) (string, map[string]bool, error) 
 		return "", nil, err
 	}
 	defer db.Close()
-	rows, err := db.Query("SELECT name, encrypted_value FROM cookies WHERE host_key LIKE ? ORDER BY name", "%"+site+"%")
+	rows, err := db.Query(`SELECT host_key, name, encrypted_value FROM cookies
+		WHERE host_key = ? OR host_key LIKE ? ORDER BY name`, site, "%."+site)
 	if err != nil {
 		return "", nil, err
 	}
@@ -64,12 +65,12 @@ func header(database, site string, key []byte) (string, map[string]bool, error) 
 	names := map[string]bool{}
 	var pairs []string
 	for rows.Next() {
-		var name string
+		var host, name string
 		var value []byte
-		if err := rows.Scan(&name, &value); err != nil {
+		if err := rows.Scan(&host, &name, &value); err != nil {
 			return "", nil, err
 		}
-		text, err := decrypt(value, key)
+		text, err := decrypt(host, value, key)
 		if err != nil {
 			return "", nil, err
 		}
@@ -128,11 +129,15 @@ func run(site string) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(file, []byte(cookies+"\n"), 0o600); err != nil {
+	// A new file always has the mode 0600, and a reader never sees a part of it.
+	if err := os.WriteFile(file+".new", []byte(cookies+"\n"), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(file+".new", file); err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "Wrote %d cookies to %s\n", len(names), file)
-	return os.Chmod(file, 0o600) // An older file keeps its own mode.
+	return nil
 }
 
 func main() {

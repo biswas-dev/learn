@@ -44,7 +44,7 @@ echo ""
 SORT_BY="${SORT_BY:-catalog}"
 COURSE_IDS="${COURSE_IDS:-}"
 PENDING=$(jq -r --arg ids "$COURSE_IDS" --arg sort "$SORT_BY" '
-  ($ids | split(",") | map(tonumber)) as $ids
+  ($ids | split(",") | map(gsub("\\s"; "") | tonumber)) as $ids
   | .courses
   | if ($ids | length) > 0 then map(select(.id as $id | $ids | index($id)))
     else map(select((.status // "pending") == "pending"))
@@ -53,7 +53,8 @@ PENDING=$(jq -r --arg ids "$COURSE_IDS" --arg sort "$SORT_BY" '
     end
   | .[] | "\(.id)|\(.author_id)|\(.slug)|\(.title)"' "$CATALOG" \
   | if [ "$SORT_BY" = random ] && [ -z "$COURSE_IDS" ]; then sort -R; else cat; fi \
-  | sed -n "1,${COUNT}p")
+  | awk -v count="$COUNT" 'NR <= count')
+[ -n "$PENDING" ] || { echo "No pending courses"; exit 0; }
 
 TOTAL=$(echo "$PENDING" | wc -l | tr -d ' ')
 echo "Found $TOTAL pending courses to scrape"
@@ -73,9 +74,9 @@ while IFS='|' read -r COURSE_ID AUTHOR_ID SLUG TITLE; do
   echo "===================================================================="
 
   # Delete existing course with same slug (in case of partial previous run)
-  EXISTING_ID=$(curl -s -H "Authorization: Bearer $JWT" "$API_URL/api/courses" \
+  EXISTING_ID=$(curl -sf -H "Authorization: Bearer $JWT" "$API_URL/api/courses" \
     | jq -r --arg slug "$SLUG" \
-      'first(.[] | select((.slug // "" | gsub("-"; "")) == ($slug | gsub("[-_]"; ""))) | .id)' 2>/dev/null || true)
+      'first(.[] | select((.slug // "" | gsub("-"; "")) == ($slug | gsub("[-_]"; ""))) | .id)')
   if [ -n "$EXISTING_ID" ]; then
     echo "  Deleting existing course id=$EXISTING_ID (partial previous run)"
     curl -s -X DELETE -H "Authorization: Bearer $JWT" "$API_URL/api/courses/$EXISTING_ID" > /dev/null
