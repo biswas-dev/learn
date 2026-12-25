@@ -129,11 +129,17 @@ func run(site string) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
-	// A new file always has the mode 0600, and a reader never sees a part of it.
-	if err := os.WriteFile(file+".new", []byte(cookies+"\n"), 0o600); err != nil {
+	// The new file always has the mode 0600, and a reader never sees a part of it.
+	next, err := os.CreateTemp(filepath.Dir(file), "cookie")
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(file+".new", file); err != nil {
+	defer os.Remove(next.Name()) // Only after a failure is it still there.
+	_, err = next.WriteString(cookies + "\n")
+	if err := errors.Join(err, next.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(next.Name(), file); err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "Wrote %d cookies to %s\n", len(names), file)

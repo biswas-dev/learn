@@ -8,6 +8,7 @@
 set -euo pipefail
 
 COUNT="${1:-100}"
+[[ $COUNT =~ ^[0-9]+$ ]] || { echo "Usage: $0 [count] [api_key]" >&2; exit 1; }
 API_KEY="${2:-}"
 CATALOG="$HOME/.config/go-educative/catalog.json"
 COOKIE_FILE="$HOME/.config/go-educative/cookie.txt"
@@ -44,7 +45,7 @@ echo ""
 SORT_BY="${SORT_BY:-catalog}"
 COURSE_IDS="${COURSE_IDS:-}"
 PENDING=$(jq -r --arg ids "$COURSE_IDS" --arg sort "$SORT_BY" '
-  ($ids | split(",") | map(gsub("\\s"; "") | tonumber)) as $ids
+  ($ids | split(",") | map(gsub("^\\s+|\\s+$"; "") | tonumber)) as $ids
   | .courses
   | if ($ids | length) > 0 then map(select(.id as $id | $ids | index($id)))
     else map(select((.status // "pending") == "pending"))
