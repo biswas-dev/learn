@@ -8,6 +8,7 @@
 set -euo pipefail
 
 COUNT="${1:-100}"
+[[ $COUNT =~ ^[0-9]+$ ]] || { echo "Usage: $0 [count] [api_key]" >&2; exit 1; }
 API_KEY="${2:-}"
 CATALOG="$HOME/.config/go-educative/catalog.json"
 COOKIE_FILE="$HOME/.config/go-educative/cookie.txt"
@@ -16,13 +17,13 @@ PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # Auto-refresh cookie from Chrome's cookie database
 echo "Refreshing cookie from Chrome..."
-python3 "$PROJECT_DIR/get-edu-cookie.py" --write
+(cd "$PROJECT_DIR" && go run ./cmd/chrome-cookie educative.io)
 
 # Get JWT for verification
 export LEARN_ADMIN_PASSWORD="${LEARN_ADMIN_PASSWORD:?Set it first}"
-JWT=$(python3 -c 'import json,os; print(json.dumps({"email": "anshuman@biswas.me", "password": os.environ["LEARN_ADMIN_PASSWORD"]}))' \
+JWT=$(jq -n '{email: "anshuman@biswas.me", password: env.LEARN_ADMIN_PASSWORD}' \
   | curl -s -X POST "$API_URL/api/auth/login" -H 'Content-Type: application/json' --data-binary @- \
-  | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
+  | jq -er .token)
 
 # Auto-create a fresh API key if none provided (the scraper needs an lrn_ key, not a JWT)
 if [ -z "$API_KEY" ]; then
@@ -30,7 +31,7 @@ if [ -z "$API_KEY" ]; then
     -H "Authorization: Bearer $JWT" \
     -H "Content-Type: application/json" \
     -d '{"name":"batch-scrape-auto"}' \
-    | python3 -c "import sys,json; print(json.load(sys.stdin)['key'])")
+    | jq -er .key)
 fi
 
 echo "=== Batch scrape: $COUNT courses ==="
@@ -43,25 +44,18 @@ echo ""
 # COURSE_IDS: comma-separated IDs to scrape specific courses
 SORT_BY="${SORT_BY:-catalog}"
 COURSE_IDS="${COURSE_IDS:-}"
-PENDING=$(python3 -c "
-import json, random
-with open('$CATALOG') as f:
-    data = json.load(f)
-ids = '$COURSE_IDS'
-if ids:
-    id_list = [int(x) for x in ids.split(',')]
-    pending = [c for c in data['courses'] if c['id'] in id_list]
-else:
-    pending = [c for c in data['courses'] if c.get('status', 'pending') == 'pending']
-    if '$SORT_BY' == 'smallest':
-        pending = [c for c in pending if c.get('page_count', 0) > 0]
-        pending.sort(key=lambda c: c.get('page_count', 999))
-    elif '$SORT_BY' == 'random':
-        pending = [c for c in pending if c.get('page_count', 0) > 0]
-        random.shuffle(pending)
-for c in pending[:$COUNT]:
-    print(f'{c[\"id\"]}|{c[\"author_id\"]}|{c[\"slug\"]}|{c[\"title\"]}')
-")
+PENDING=$(jq -r --arg ids "$COURSE_IDS" --arg sort "$SORT_BY" '
+  ($ids | split(",") | map(gsub("^\\s+|\\s+$"; "") | tonumber)) as $ids
+  | .courses
+  | if ($ids | length) > 0 then map(select(.id as $id | $ids | index($id)))
+    else map(select((.status // "pending") == "pending"))
+      | if $sort == "catalog" then . else map(select((.page_count // 0) > 0)) end
+      | if $sort == "smallest" then sort_by(.page_count) else . end
+    end
+  | .[] | "\(.id)|\(.author_id)|\(.slug)|\(.title)"' "$CATALOG" \
+  | if [ "$SORT_BY" = random ] && [ -z "$COURSE_IDS" ]; then sort -R; else cat; fi \
+  | awk -v count="$COUNT" 'NR <= count')
+[ -n "$PENDING" ] || { echo "No pending courses"; exit 0; }
 
 TOTAL=$(echo "$PENDING" | wc -l | tr -d ' ')
 echo "Found $TOTAL pending courses to scrape"
@@ -72,7 +66,7 @@ FAILED=0
 
 while IFS='|' read -r COURSE_ID AUTHOR_ID SLUG TITLE; do
   # Re-extract cookie from Chrome before each course (session may have refreshed)
-  python3 "$PROJECT_DIR/get-edu-cookie.py" --write 2>/dev/null || true
+  (cd "$PROJECT_DIR" && go run ./cmd/chrome-cookie educative.io) 2>/dev/null || true
 
   SUCCESS=$((SUCCESS + 1))
   echo "===================================================================="
@@ -81,14 +75,9 @@ while IFS='|' read -r COURSE_ID AUTHOR_ID SLUG TITLE; do
   echo "===================================================================="
 
   # Delete existing course with same slug (in case of partial previous run)
-  EXISTING_ID=$(curl -s -H "Authorization: Bearer $JWT" "$API_URL/api/courses" \
-    | python3 -c "
-import json, sys
-for c in json.load(sys.stdin):
-    # Match by checking if the slug would collide
-    if c.get('slug','').replace('-','') == '$SLUG'.replace('-','').replace('_',''):
-        print(c['id']); break
-" 2>/dev/null)
+  EXISTING_ID=$(curl -sf -H "Authorization: Bearer $JWT" "$API_URL/api/courses" \
+    | jq -r --arg slug "$SLUG" \
+      'first(.[] | select((.slug // "" | gsub("-"; "")) == ($slug | gsub("[-_]"; ""))) | .id)')
   if [ -n "$EXISTING_ID" ]; then
     echo "  Deleting existing course id=$EXISTING_ID (partial previous run)"
     curl -s -X DELETE -H "Authorization: Bearer $JWT" "$API_URL/api/courses/$EXISTING_ID" > /dev/null
@@ -130,45 +119,21 @@ for c in json.load(sys.stdin):
 
   # Verify images
   echo "  Verifying images..."
-  IMG_COUNT=$(python3 << PYEOF
-import json, re, urllib.request
-
-jwt = "$JWT"
-api = "$API_URL"
-slug = "$COURSE_SLUG"
-
-if not slug:
-    print("0")
-    exit()
-
-req = urllib.request.Request(f"{api}/api/courses/{slug}",
-    headers={"Authorization": f"Bearer {jwt}"})
-try:
-    course = json.loads(urllib.request.urlopen(req).read())
-except:
-    print("0")
-    exit()
-
-total_imgs = 0
-checked = 0
-for sec in course.get("sections", []):
-    for page in sec.get("pages", []):
-        if checked >= 5:  # spot-check first 5 pages with content
-            break
-        try:
-            url = f"{api}/api/courses/{slug}/sections/{sec['slug']}/pages/{page['slug']}"
-            req2 = urllib.request.Request(url, headers={"Authorization": f"Bearer {jwt}"})
-            pg = json.loads(urllib.request.urlopen(req2).read())
-            content = pg.get("content", "")
-            imgs = re.findall(r'<img[^>]+src="([^"]+)"', content)
-            total_imgs += len(imgs)
-            if imgs:
-                checked += 1
-        except:
-            pass
-print(total_imgs)
-PYEOF
-)
+  # Count the images of the first 5 pages that have images.
+  IMG_COUNT=0
+  SAMPLED=0
+  PAGES=""
+  if [ -n "$COURSE_SLUG" ]; then
+    PAGES=$(curl -sf -H "Authorization: Bearer $JWT" "$API_URL/api/courses/$COURSE_SLUG" \
+      | jq -r '.sections[]? | .slug as $section | .pages[]? | "sections/\($section)/pages/\(.slug)"') || true
+  fi
+  while read -r PAGE && [ "$SAMPLED" -lt 5 ]; do
+    [ -n "$PAGE" ] || continue
+    IMAGES=$(curl -sf -H "Authorization: Bearer $JWT" "$API_URL/api/courses/$COURSE_SLUG/$PAGE" \
+      | jq '[.content // "" | scan("<img[^>]+src=\"[^\"]+\"")] | length') || continue
+    IMG_COUNT=$((IMG_COUNT + IMAGES))
+    [ "$IMAGES" -eq 0 ] || SAMPLED=$((SAMPLED + 1))
+  done <<< "$PAGES"
 
   echo "  Images found (sampled): $IMG_COUNT"
 
@@ -184,21 +149,13 @@ PYEOF
   fi
 
   # Update catalog.json
-  python3 << PYEOF
-import json
-with open("$CATALOG") as f:
-    data = json.load(f)
-for c in data["courses"]:
-    if c["id"] == $COURSE_ID:
-        c["status"] = "downloaded"
-        break
-data["downloaded"] = len([c for c in data["courses"] if c.get("status") == "downloaded"])
-data["pending"] = len([c for c in data["courses"] if c.get("status", "pending") == "pending"])
-with open("$CATALOG", "w") as f:
-    json.dump(data, f, indent=2)
-PYEOF
+  jq --argjson id "$COURSE_ID" '
+    (.courses[] | select(.id == $id) | .status) = "downloaded"
+    | .downloaded = ([.courses[] | select(.status == "downloaded")] | length)
+    | .pending = ([.courses[] | select((.status // "pending") == "pending")] | length)' "$CATALOG" > "$CATALOG.new"
+  mv "$CATALOG.new" "$CATALOG"
 
-  echo "  ✓ Marked as downloaded in catalog (downloaded: $(python3 -c "import json; print(json.load(open('$CATALOG'))['downloaded'])"))"
+  echo "  ✓ Marked as downloaded in catalog (downloaded: $(jq .downloaded "$CATALOG"))"
   echo ""
 
 done <<< "$PENDING"

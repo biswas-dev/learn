@@ -19,7 +19,7 @@ COURSES=(
 
 # Refresh cookie from Chrome
 echo "==> Refreshing ByteByteGo cookie from Chrome..."
-python3 get-bbg-cookie.py --write
+go run ./cmd/chrome-cookie bytebytego.com
 
 # Auto-create API key if not set
 if [ -z "${LEARN_API_KEY:-}" ]; then
@@ -28,7 +28,7 @@ if [ -z "${LEARN_API_KEY:-}" ]; then
   TOKEN=$(curl -s "$LEARN_API_URL/api/auth/login" \
     -H "Content-Type: application/json" \
     -d '{"email":"anshuman@anshumanbiswas.com","password":"'"${LEARN_PASSWORD:-admin}"'"}' \
-    | python3 -c "import json,sys; print(json.load(sys.stdin).get('token',''))")
+    | jq -r '.token // empty')
 
   if [ -z "$TOKEN" ]; then
     echo "ERROR: Could not login to learn API"
@@ -39,7 +39,7 @@ if [ -z "${LEARN_API_KEY:-}" ]; then
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
     -d '{"name":"bbg-scraper-'"$(date +%s)"'"}' \
-    | python3 -c "import json,sys; print(json.load(sys.stdin).get('key',''))")
+    | jq -r '.key // empty')
 
   if [ -z "$LEARN_API_KEY" ]; then
     echo "ERROR: Could not create API key"
