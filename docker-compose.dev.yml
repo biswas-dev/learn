@@ -16,5 +16,5 @@ services:
       LEARN_DRAW_DATA_DIR: /data/draw-data
       LEARN_FRONTEND_DIST: /app/frontend/dist
       LEARN_ADMIN_EMAIL: anshuman@biswas.me
-      LEARN_ADMIN_PASSWORD: Learn2026!
+      LEARN_ADMIN_PASSWORD: ${LEARN_ADMIN_PASSWORD:?Set it in .env}
     restart: unless-stopped

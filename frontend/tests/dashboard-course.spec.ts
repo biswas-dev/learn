@@ -10,7 +10,7 @@ test("dashboard course edit page loads correctly", async ({ page }) => {
     return fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "anshuman@biswas.me", password: "Learn2026!" }),
+      body: JSON.stringify({ email: "anshuman@biswas.me", password: process.env.LEARN_ADMIN_PASSWORD }),
     })
       .then((r) => r.json())
       .then((d) => localStorage.setItem("learn_token", d.token));

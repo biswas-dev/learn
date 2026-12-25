@@ -21,7 +21,7 @@ python3 "$PROJECT_DIR/get-edu-cookie.py" --write
 # Get JWT for verification
 JWT=$(curl -s -X POST "$API_URL/api/auth/login" \
   -H 'Content-Type: application/json' \
-  -d '{"email":"anshuman@biswas.me","password":"Learn2026!"}' \
+  -d '{"email":"anshuman@biswas.me","password":"'"${LEARN_ADMIN_PASSWORD:?Set it first}"'"}' \
   | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
 
 # Auto-create a fresh API key if none provided (the scraper needs an lrn_ key, not a JWT)

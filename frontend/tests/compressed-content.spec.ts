@@ -7,12 +7,12 @@ test.describe("Compressed Content Serving", () => {
 
   test.beforeAll(async ({ request }) => {
     const resp = await request.post(`${API_URL}/api/auth/login`, {
-      data: { email: "anshuman@biswas.me", password: "md27rV9oVfqOUnM7B4aT" },
+      data: { email: "anshuman@biswas.me", password: process.env.LEARN_ADMIN_PASSWORD },
     });
     if (!resp.ok()) {
       // Fallback password
       const resp2 = await request.post(`${API_URL}/api/auth/login`, {
-        data: { email: "anshuman@biswas.me", password: "Learn2026!" },
+        data: { email: "anshuman@biswas.me", password: process.env.LEARN_ADMIN_PASSWORD },
       });
       const body = await resp2.json();
       token = body.token;
