@@ -13,7 +13,7 @@ ENV VITE_BUILD_TIME=${BUILD_TIME}
 RUN npm run build && npm run build.server
 
 ## Stage 2: Build backend
-FROM golang:1.26-alpine AS backend
+FROM golang:1.27-alpine AS backend
 ARG VERSION=dev
 ARG COMMIT=unknown
 ARG BUILD_TIME=unknown
