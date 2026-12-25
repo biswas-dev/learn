@@ -5,14 +5,15 @@ const BASE = "http://localhost:8080";
 test("page editor loads content for pages without versions", async ({ page }) => {
   // Login
   await page.goto(BASE);
-  await page.evaluate(() =>
+  await page.evaluate((password) =>
     fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "anshuman@biswas.me", password: "Learn2026!" }),
+      body: JSON.stringify({ email: "anshuman@biswas.me", password }),
     })
       .then((r) => r.json())
       .then((d) => localStorage.setItem("learn_token", d.token)),
+    process.env.LEARN_ADMIN_PASSWORD,
   );
 
   // Navigate to page editor (page 231 has content but 0 versions)
@@ -35,14 +36,15 @@ test("page editor loads content for pages without versions", async ({ page }) =>
 
 test("page editor shows split view with preview", async ({ page }) => {
   await page.goto(BASE);
-  await page.evaluate(() =>
+  await page.evaluate((password) =>
     fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "anshuman@biswas.me", password: "Learn2026!" }),
+      body: JSON.stringify({ email: "anshuman@biswas.me", password }),
     })
       .then((r) => r.json())
       .then((d) => localStorage.setItem("learn_token", d.token)),
+    process.env.LEARN_ADMIN_PASSWORD,
   );
 
   await page.goto(`${BASE}/dashboard/courses/15/sections/113/pages/231`);

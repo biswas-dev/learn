@@ -16,7 +16,7 @@ test("login on Go server, see courses, click into one", async ({ page }) => {
 
   // Step 3: Fill credentials and submit
   await page.fill('input[placeholder*="email" i], input[type="email"]', "anshuman@biswas.me");
-  await page.fill('input[placeholder*="password" i], input[type="password"]', "Learn2026!");
+  await page.fill('input[placeholder*="password" i], input[type="password"]', process.env.LEARN_ADMIN_PASSWORD!);
   await page.click('button[type="submit"]');
   await page.waitForTimeout(3000);
   await page.screenshot({ path: "test-screenshots/03-after-login.png" });

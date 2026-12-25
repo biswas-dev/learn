@@ -5,16 +5,16 @@ const BASE = "http://localhost:8080";
 test("dashboard course edit page loads correctly", async ({ page }) => {
   // Login
   await page.goto(BASE);
-  await page.evaluate(() => {
+  await page.evaluate((password) => {
     // Login via API to get token
     return fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "anshuman@biswas.me", password: "Learn2026!" }),
+      body: JSON.stringify({ email: "anshuman@biswas.me", password }),
     })
       .then((r) => r.json())
       .then((d) => localStorage.setItem("learn_token", d.token));
-  });
+  }, process.env.LEARN_ADMIN_PASSWORD);
 
   // Navigate to dashboard/courses/15
   await page.goto(`${BASE}/dashboard/courses/15`);

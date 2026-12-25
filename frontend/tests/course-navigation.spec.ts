@@ -9,7 +9,7 @@ test.describe("Course Navigation", () => {
   test.beforeAll(async ({ request }) => {
     // Login to get token
     const resp = await request.post(`${API_URL}/api/auth/login`, {
-      data: { email: "anshuman@biswas.me", password: "Learn2026!" },
+      data: { email: "anshuman@biswas.me", password: process.env.LEARN_ADMIN_PASSWORD },
     });
     const body = await resp.json();
     token = body.token;
@@ -24,7 +24,7 @@ test.describe("Course Navigation", () => {
     await page.click('a[href="/auth/login"]');
     await page.waitForURL("**/auth/login**");
     await page.fill('input[type="email"], input[placeholder*="email" i]', "anshuman@biswas.me");
-    await page.fill('input[type="password"], input[placeholder*="password" i]', "Learn2026!");
+    await page.fill('input[type="password"], input[placeholder*="password" i]', process.env.LEARN_ADMIN_PASSWORD!);
     await page.click('button[type="submit"]');
 
     // Wait for redirect after login (goes to /dashboard/)
