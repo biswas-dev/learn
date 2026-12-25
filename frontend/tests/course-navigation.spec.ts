@@ -24,7 +24,7 @@ test.describe("Course Navigation", () => {
     await page.click('a[href="/auth/login"]');
     await page.waitForURL("**/auth/login**");
     await page.fill('input[type="email"], input[placeholder*="email" i]', "anshuman@biswas.me");
-    await page.fill('input[type="password"], input[placeholder*="password" i]', process.env.LEARN_ADMIN_PASSWORD);
+    await page.fill('input[type="password"], input[placeholder*="password" i]', process.env.LEARN_ADMIN_PASSWORD!);
     await page.click('button[type="submit"]');
 
     // Wait for redirect after login (goes to /dashboard/)

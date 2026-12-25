@@ -175,7 +175,8 @@ func seedAdminIfEmpty(db store.Store, cfg *config.Config) {
 	email := cfg.AdminEmail
 	password := cfg.AdminPassword
 	if password == "" {
-		password = "Learn2026"
+		log.Error().Msg("no admin user created: set LEARN_ADMIN_PASSWORD and start again")
+		return
 	}
 	hash, err := auth.Hash(password)
 	if err != nil {
