@@ -16,7 +16,9 @@ func TestSeedAdminNeedsPassword(t *testing.T) {
 	}
 	defer db.Close()
 	for want, password := range []string{"", "a-Long-password-1"} {
-		seedAdminIfEmpty(db, &config.Config{AdminEmail: "a@example.org", AdminPassword: password})
+		if err := seedAdminIfEmpty(db, &config.Config{AdminEmail: "a@example.org", AdminPassword: password}); (err == nil) != (want == 1) {
+			t.Fatalf("password %q: %v", password, err)
+		}
 		users, err := db.ListUsers(context.Background())
 		if err != nil || len(users) != want {
 			t.Fatalf("password %q: %d users, want %d (%v)", password, len(users), want, err)

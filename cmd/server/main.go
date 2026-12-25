@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
@@ -78,7 +80,9 @@ func main() {
 	defer db.Close()
 
 	// Seed admin user only if no users exist at all
-	seedAdminIfEmpty(db, cfg)
+	if err := seedAdminIfEmpty(db, cfg); err != nil {
+		log.Fatal().Err(err).Msg("no admin user")
+	}
 
 	// go-wiki
 	wiki := gowiki.New(
@@ -165,23 +169,22 @@ func main() {
 }
 
 // seedAdminIfEmpty creates a default admin only if the DB has zero users.
-func seedAdminIfEmpty(db store.Store, cfg *config.Config) {
+func seedAdminIfEmpty(db store.Store, cfg *config.Config) error {
 	ctx := context.Background()
-	users, _ := db.ListUsers(ctx)
-	if len(users) > 0 {
-		return
+	users, err := db.ListUsers(ctx)
+	if err != nil || len(users) > 0 {
+		return err
 	}
 
 	email := cfg.AdminEmail
 	password := cfg.AdminPassword
 	if password == "" {
-		log.Error().Msg("no admin user created: set LEARN_ADMIN_PASSWORD and start again")
-		return
+		// Without an admin, the first public sign-up would fill the table and no admin would come later.
+		return errors.New("the database has no users: set LEARN_ADMIN_PASSWORD and start again")
 	}
 	hash, err := auth.Hash(password)
 	if err != nil {
-		log.Error().Err(err).Msg("failed to hash admin password")
-		return
+		return fmt.Errorf("hash the admin password: %w", err)
 	}
 
 	admin := &models.User{
@@ -191,10 +194,10 @@ func seedAdminIfEmpty(db store.Store, cfg *config.Config) {
 		Role:         models.RoleAdmin,
 	}
 	if err := db.CreateUser(ctx, admin); err != nil {
-		log.Error().Err(err).Msg("failed to seed admin user")
-		return
+		return fmt.Errorf("create the admin user: %w", err)
 	}
 	log.Info().Str("email", email).Msg("admin user seeded (first run)")
+	return nil
 }
 
 func openDB() store.Store {
