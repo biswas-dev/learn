@@ -190,6 +190,8 @@ jobs:
           # Deploy
           cd ${DEPLOY_DIR}
           sudo docker compose pull
+          sudo docker compose stop learn
+          sudo chown -Rh 1000:1000 ./data
           sudo docker compose up -d
 
           # Purge Cloudflare cache
