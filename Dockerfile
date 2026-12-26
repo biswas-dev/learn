@@ -32,6 +32,8 @@ FROM alpine:3.25
 RUN apk --no-cache upgrade && apk add --no-cache ca-certificates tzdata
 COPY --from=backend /learn /usr/local/bin/learn
 COPY --from=frontend /app/frontend/dist/ /app/frontend/dist/
+RUN mkdir /data && chown 1000:1000 /data
+USER 1000:1000
 VOLUME /data
 ENV LEARN_DB_PATH=/data/learn.db
 ENV LEARN_DRAW_DATA_DIR=/data/draw-data
